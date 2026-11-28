@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_people (id bigserial PRIMARY KEY, name text NOT NULL, department_id text REFERENCES desk_departments (id), contact text, note text, account text UNIQUE, active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());

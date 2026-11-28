@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_idea_cards (idea_id bigint NOT NULL REFERENCES desk_ideas (id) ON DELETE CASCADE, card_id bigint NOT NULL REFERENCES desk_cards (id) ON DELETE CASCADE, relation text NOT NULL CHECK (relation IN ('origin', 'source', 'related')), score real, added_by text, added_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (idea_id, card_id));

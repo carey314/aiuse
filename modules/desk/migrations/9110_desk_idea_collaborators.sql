@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_idea_collaborators (idea_id bigint NOT NULL REFERENCES desk_ideas (id) ON DELETE CASCADE, person_id bigint NOT NULL REFERENCES desk_people (id), added_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (idea_id, person_id));

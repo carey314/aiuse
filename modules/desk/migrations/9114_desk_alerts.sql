@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_alerts (key text PRIMARY KEY, kind text NOT NULL, message text NOT NULL, delivery text NOT NULL DEFAULT 'pending' CHECK (delivery IN ('pending', 'sent', 'failed', 'off')), error text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());

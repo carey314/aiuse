@@ -21,6 +21,15 @@ export const EDITION_WHEN = {
   monthly: `每月 1 日 ${EDITION_TIMES.monthly}`,
 };
 
+/**
+ * 工作台（modules/desk）收卡片的两批（北京时间，HH:mm）：at 是 Grok Bot 开跑的时间，dueBy 之前收到算准时，
+ * 过了还没收到就提醒；hours 是这一批让 Bot 往回看多少小时。改时间只改这里，例程那边照着改。
+ */
+export const INTAKE_WINDOWS = {
+  am: { label: "早批", at: "08:30", dueBy: "09:30", hours: 12 },
+  pm: { label: "晚批", at: "20:30", dueBy: "21:30", hours: 12 },
+} as const;
+
 export const SITE = {
   /** 站名：导航、页面标题、分享图、RSS、MCP、后台都用它。 */
   name: "MyHOT",

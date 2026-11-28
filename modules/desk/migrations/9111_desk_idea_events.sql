@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_idea_events (id bigserial PRIMARY KEY, idea_id bigint NOT NULL REFERENCES desk_ideas (id) ON DELETE CASCADE, kind text NOT NULL, data jsonb NOT NULL DEFAULT '{}'::jsonb, actor text NOT NULL, person_id bigint REFERENCES desk_people (id), at timestamptz NOT NULL DEFAULT now());

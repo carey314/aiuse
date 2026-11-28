@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_card_dismissals (card_id bigint NOT NULL REFERENCES desk_cards (id) ON DELETE CASCADE, actor text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (card_id, actor));

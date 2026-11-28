@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_departments (id text PRIMARY KEY, name text NOT NULL, sort integer NOT NULL DEFAULT 0, active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
