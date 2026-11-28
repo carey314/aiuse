@@ -33,7 +33,11 @@ export interface CardView {
   departmentsReviewed: boolean;
   dismissed: boolean;
   collected: { ideaId: number; title: string; relation: "origin" | "source" } | null;
-  related: Array<{ ideaId: number; title: string; status: string; score: number; collaborators: string[] }>;
+  related: Array<{ ideaId: number; title: string; status: string; score: number; collaborators: Array<{ id: number; name: string }> }>;
+  /** The engine's reason for selecting it, once written. */
+  reason: string | null;
+  /** Distinct authors reporting the same event (the card's own included). */
+  voices: number;
 }
 
 interface Row {
@@ -48,6 +52,8 @@ interface Row {
   title: string;
   pub_title: string | null;
   summary: string | null;
+  reason: string | null;
+  voices: number;
   what: string | null;
   problem: string | null;
   borrow: string | null;
@@ -73,7 +79,8 @@ export function stateSql(now: Date) {
 async function readCards(where: Fragment, actor: string, now: Date, db: Db = sql): Promise<CardView[]> {
   const rows = await db<Row[]>`
     SELECT c.id::int AS id, c.slot, to_char(c.run_date, 'YYYY-MM-DD') AS run_date, c.url, c.quoted_url, c.author, c.published_at, c.received_at,
-           c.title, p.title AS pub_title, p.summary, c.what, c.problem, c.borrow, p.category, p.score::text AS score, p.story_id::int AS story_id,
+           c.title, p.title AS pub_title, p.summary, p.reason, c.what,
+           CASE WHEN p.story_id IS NULL THEN 1 ELSE (SELECT greatest(count(DISTINCT coalesce(a2.author, a2.source_id)), 1)::int FROM publications p2 JOIN articles a2 ON a2.id = p2.article_id WHERE p2.story_id = p.story_id) END AS voices, c.problem, c.borrow, p.category, p.score::text AS score, p.story_id::int AS story_id,
            ${stateSql(now)} AS state, c.departments, c.department_notes, c.departments_reviewed,
            EXISTS (SELECT 1 FROM desk_card_dismissals d WHERE d.card_id = c.id AND d.actor = ${actor}) AS dismissed
     FROM desk_cards c
@@ -84,9 +91,9 @@ async function readCards(where: Fragment, actor: string, now: Date, db: Db = sql
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const names = new Map((await listDepartments({ includeInactive: true }, db)).map((d) => [d.id, d.name]));
-  const links = await db<{ card_id: number; idea_id: number; relation: "origin" | "source" | "related"; score: number | null; title: string; status: string; collaborators: string[] }[]>`
+  const links = await db<{ card_id: number; idea_id: number; relation: "origin" | "source" | "related"; score: number | null; title: string; status: string; collaborators: Array<{ id: number; name: string }> }[]>`
     SELECT l.card_id::int AS card_id, l.idea_id::int AS idea_id, l.relation, l.score, i.title, i.status,
-           coalesce((SELECT array_agg(pp.name ORDER BY pp.name) FROM desk_idea_collaborators ic JOIN desk_people pp ON pp.id = ic.person_id WHERE ic.idea_id = i.id), '{}') AS collaborators
+           coalesce((SELECT json_agg(json_build_object('id', pp.id, 'name', pp.name) ORDER BY ic.added_at) FROM desk_idea_collaborators ic JOIN desk_people pp ON pp.id = ic.person_id WHERE ic.idea_id = i.id), '[]') AS collaborators
     FROM desk_idea_cards l JOIN desk_ideas i ON i.id = l.idea_id
     WHERE l.card_id = ANY(${ids}::bigint[])
     ORDER BY l.score DESC NULLS LAST`;
@@ -104,6 +111,8 @@ async function readCards(where: Fragment, actor: string, now: Date, db: Db = sql
       receivedAt: r.received_at.toISOString(),
       title: r.pub_title || r.title,
       summary: r.summary,
+      reason: r.reason,
+      voices: r.voices,
       what: r.what,
       problem: r.problem,
       borrow: r.borrow,

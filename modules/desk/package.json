@@ -11,6 +11,8 @@
     "@aihot/api": "*",
     "@aihot/backend": "*",
     "@aihot/contracts": "*",
-    "@aihot/site": "*"
+    "@aihot/site": "*",
+    "@dicebear/core": "9.4.2",
+    "@dicebear/notionists": "9.4.2"
   }
 }

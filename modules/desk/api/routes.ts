@@ -16,6 +16,7 @@ import { createDepartment, createPerson, listDepartments, listPeople, selfPerson
 import { similar } from "../backend/search.ts";
 import { recentAlerts } from "../backend/alerts.ts";
 import { recentRuns } from "../backend/runs.ts";
+import { avatarSvg } from "../backend/avatar.ts";
 
 const PLACEHOLDER = /^(|changeme|change-me|placeholder|xxx+|todo|test|dev|your[-_]?token.*)$/i;
 
@@ -117,6 +118,11 @@ export function registerDeskRoutes(app: FastifyInstance) {
   app.patch("/api/desk/departments/:id", desk(async (req) => updateDepartment(params(req).id!, req.body)));
   app.post("/api/desk/people", desk(async (req, _reply, actor) => createPerson(req.body, actor)));
   app.patch("/api/desk/people/:id", desk(async (req, _reply, actor) => updatePerson(idOf(req), req.body, actor)));
+
+  app.get("/api/desk/people/:id/avatar.svg", desk(async (req, reply) => {
+    const svg = await avatarSvg(idOf(req));
+    return reply.header("Cache-Control", "private, max-age=86400").type("image/svg+xml; charset=utf-8").send(svg);
+  }));
 
   app.get("/api/desk/runs", desk(async () => ({ runs: await recentRuns(30), alerts: await recentAlerts(30) })));
 }

@@ -1,5 +1,5 @@
 import {
-  isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useLocation, useNavigation, useRevalidator, useRouteError, useRouteLoaderData, type ShouldRevalidateFunction,
+  isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useLocation, useMatches, useNavigation, useRevalidator, useRouteError, useRouteLoaderData, type ShouldRevalidateFunction,
 } from "react-router";
 import { latestVersion } from "../../../site/changelog.json";
 import { SITE } from "@aihot/site";
@@ -79,6 +79,14 @@ export function meta({ error, location }: Route.MetaArgs) {
   return [{ title: titled(notFound ? t("页面不存在", "Page not found") : t("暂时无法加载", "Can't load this page")) }, { name: "robots", content: "noindex" }];
 }
 
+/**
+ * A page that draws its own chrome (a module's workspace with its own header and tab bar) says so with
+ * `export const handle = { chrome: "own" }` on its route or its layout: the site's shell is left out.
+ */
+function useOwnChrome(): boolean {
+  return useMatches().some((m) => (m.handle as { chrome?: string } | undefined)?.chrome === "own");
+}
+
 /** Sidebar, main column and phone tab bar around a page (or an error). */
 function SiteShell({ changelogVersion, children }: { changelogVersion: string | null; children: ReactNode }) {
   const navigation = useNavigation();
@@ -127,8 +135,9 @@ export default function App() {
     document.addEventListener("touchstart", noop, { passive: true });
     return () => document.removeEventListener("touchstart", noop);
   }, []);
-  // The admin pages, the engine's and the modules', have their own chrome.
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return <Outlet />;
+  const ownChrome = useOwnChrome();
+  // The admin pages, the engine's and the modules', have their own chrome, and so do pages that say so.
+  if (ownChrome || pathname === "/admin" || pathname.startsWith("/admin/")) return <Outlet />;
   return (
     <>
       <SiteShell changelogVersion={meta.changelogVersion}>
@@ -145,6 +154,7 @@ export function ErrorBoundary() {
   const site = useRouteLoaderData<typeof loader>("root");
   const { pathname, search, hash } = useLocation();
   const t = useT();
+  const ownChrome = useOwnChrome();
   const status = isRouteErrorResponse(error) ? error.status : 500;
   const notFound = status === 404;
   const body = (
@@ -172,8 +182,8 @@ export function ErrorBoundary() {
       </div>
     </div>
   );
-  // Admin errors stay out of the site's shell too.
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return body;
+  // Admin errors stay out of the site's shell too, and so do those of pages with their own chrome.
+  if (ownChrome || pathname === "/admin" || pathname.startsWith("/admin/")) return body;
   // The modules' parts after the page stay: a gray page's 404 is where someone on the preview list signs in.
   return (
     <>
