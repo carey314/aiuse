@@ -5,6 +5,9 @@ import { sql, type Db } from "@aihot/backend/db";
 import { selectedCondition } from "@aihot/backend/publication/scope";
 import { beijingDate, DeskError, isDay, SLOTS, type Slot } from "./common.ts";
 import { listDepartments } from "./directory.ts";
+import { z } from "zod";
+import { claimsOf, reached, siblings, type ClaimView } from "./claims.ts";
+import { authorRecord, buildTopics, pickMustReads, type TopicView } from "./topics.ts";
 
 type Fragment = ReturnType<typeof sql>;
 
@@ -38,7 +41,23 @@ export interface CardView {
   reason: string | null;
   /** Distinct authors reporting the same event (the card's own included). */
   voices: number;
+  /** The post as the Bot copied it, untranslated. */
+  postText: string | null;
+  votes: number;
+  voted: boolean;
+  claims: ClaimView[];
+  /** The claims reach the go threshold (claims.ts). */
+  reached: boolean;
+  /** Grok's short take, when the Bot wrote one (intake.ts). */
+  digest: Digest | null;
+  likes: number | null;
+  views: number | null;
+  /** Other people's posts on the same thing the Bot saw in the same run. */
+  also: Array<{ url: string; author: string | null; postText: string | null }>;
+  pick: "pin" | "drop" | null;
 }
+
+export interface Digest { gist: string | null; facts: string[]; before: string | null; after: string | null; steps: string[]; caution: string | null }
 
 interface Row {
   id: number;
@@ -65,6 +84,14 @@ interface Row {
   department_notes: Record<string, string>;
   departments_reviewed: boolean;
   dismissed: boolean;
+  post_text: string | null;
+  digest: Digest | null;
+  likes: number | null;
+  views: string | null;
+  also: CardView["also"];
+  pick: "pin" | "drop" | null;
+  votes: number;
+  voted: boolean;
 }
 
 /** The derived state, from the article's processing and its publication as the site shows it now. */
@@ -82,7 +109,9 @@ async function readCards(where: Fragment, actor: string, now: Date, db: Db = sql
            c.title, p.title AS pub_title, p.summary, p.reason, c.what,
            CASE WHEN p.story_id IS NULL THEN 1 ELSE (SELECT greatest(count(DISTINCT coalesce(a2.author, a2.source_id)), 1)::int FROM publications p2 JOIN articles a2 ON a2.id = p2.article_id WHERE p2.story_id = p.story_id) END AS voices, c.problem, c.borrow, p.category, p.score::text AS score, p.story_id::int AS story_id,
            ${stateSql(now)} AS state, c.departments, c.department_notes, c.departments_reviewed,
-           EXISTS (SELECT 1 FROM desk_card_dismissals d WHERE d.card_id = c.id AND d.actor = ${actor}) AS dismissed
+           EXISTS (SELECT 1 FROM desk_card_dismissals d WHERE d.card_id = c.id AND d.actor = ${actor}) AS dismissed,
+           c.post_text, c.digest, c.likes, c.views::text AS views, c.also, c.pick, (SELECT count(*)::int FROM desk_card_votes v WHERE v.card_id = c.id) AS votes,
+           EXISTS (SELECT 1 FROM desk_card_votes v WHERE v.card_id = c.id AND v.actor = ${actor}) AS voted
     FROM desk_cards c
     LEFT JOIN articles a ON a.id = c.article_id
     LEFT JOIN publications p ON p.article_id = c.article_id
@@ -97,8 +126,10 @@ async function readCards(where: Fragment, actor: string, now: Date, db: Db = sql
     FROM desk_idea_cards l JOIN desk_ideas i ON i.id = l.idea_id
     WHERE l.card_id = ANY(${ids}::bigint[])
     ORDER BY l.score DESC NULLS LAST`;
+  const claims = await claimsOf(ids, db);
   return rows.map((r): CardView => {
     const mine = links.filter((l) => l.card_id === r.id);
+    const cardClaims = claims.get(r.id) ?? [];
     const collected = mine.find((l) => l.relation !== "related");
     return {
       id: r.id,
@@ -126,6 +157,16 @@ async function readCards(where: Fragment, actor: string, now: Date, db: Db = sql
       collected: collected ? { ideaId: collected.idea_id, title: collected.title, relation: collected.relation as "origin" | "source" } : null,
       related: mine.filter((l) => l.relation === "related").slice(0, 3)
         .map((l) => ({ ideaId: l.idea_id, title: l.title, status: l.status, score: l.score ?? 0, collaborators: l.collaborators })),
+      postText: r.post_text,
+      digest: r.digest,
+      likes: r.likes,
+      views: r.views === null ? null : Number(r.views),
+      also: r.also,
+      pick: r.pick,
+      votes: r.votes,
+      voted: r.voted,
+      claims: cardClaims,
+      reached: reached(cardClaims, r.departments),
     };
   });
 }
@@ -136,6 +177,8 @@ export interface TodayView {
     slot: Slot;
     run: { runId: string; firstAt: string; lastAt: string; received: number; created: number; duplicates: number; rejected: number } | null;
     cards: CardView[];
+    /** The batch's topics, 今天必看 first (topics.ts). */
+    topics: TopicView[];
     counts: Record<CardState, number>;
   }>;
 }
@@ -144,12 +187,16 @@ export interface TodayView {
 export async function today(day: string | undefined, actor: string, now = new Date()): Promise<TodayView> {
   const date = isDay(day) ? day : beijingDate(now);
   const cards = await readCards(sql`c.run_date = ${date}`, actor, now);
+  const stories = [...new Set(cards.map((c) => c.storyId).filter((s): s is number => s !== null))];
+  const earlier = stories.length ? await readCards(sql`p.story_id = ANY(${stories}::bigint[]) AND c.run_date < ${date}`, actor, now) : [];
+  const topics = buildTopics(cards, earlier, await authorRecord(date));
   const runs = await sql<{ run_id: string; slot: Slot; first_at: Date; last_at: Date; received: number; created: number; duplicates: number; rejected: number }[]>`
     SELECT run_id, slot, first_at, last_at, received, created, duplicates, rejected FROM desk_runs WHERE run_date = ${date} ORDER BY first_at`;
   return {
     date,
     slots: SLOTS.map((slot) => {
       const mine = cards.filter((c) => c.slot === slot);
+      const slotTopics = pickMustReads(topics.filter((tp) => tp.slot === slot));
       const counts: Record<CardState, number> = { processing: 0, selected: 0, not_selected: 0, failed: 0 };
       for (const c of mine) counts[c.state]++;
       const slotRuns = runs.filter((r) => r.slot === slot);
@@ -162,7 +209,7 @@ export async function today(day: string | undefined, actor: string, now = new Da
         duplicates: slotRuns.reduce((n, r) => n + r.duplicates, 0),
         rejected: slotRuns.reduce((n, r) => n + r.rejected, 0),
       } : null;
-      return { slot, run, cards: mine, counts };
+      return { slot, run, cards: mine, topics: slotTopics, counts };
     }),
   };
 }
@@ -186,10 +233,20 @@ export async function cardById(id: number, actor: string, now = new Date(), db: 
   return card;
 }
 
+/** 先不看 sets the whole topic aside for this person; the undo brings it back. */
 export async function dismiss(id: number, actor: string, undo = false): Promise<{ id: number; dismissed: boolean }> {
-  const [card] = await sql`SELECT 1 FROM desk_cards WHERE id = ${id}`;
-  if (!card) throw new DeskError(404, "not_found", "没有这张卡");
-  if (undo) await sql`DELETE FROM desk_card_dismissals WHERE card_id = ${id} AND actor = ${actor}`;
-  else await sql`INSERT INTO desk_card_dismissals (card_id, actor) VALUES (${id}, ${actor}) ON CONFLICT DO NOTHING`;
+  const ids = await siblings(sql, id);
+  if (undo) await sql`DELETE FROM desk_card_dismissals WHERE card_id = ANY(${ids}::bigint[]) AND actor = ${actor}`;
+  else for (const card of ids) await sql`INSERT INTO desk_card_dismissals (card_id, actor) VALUES (${card}, ${actor}) ON CONFLICT DO NOTHING`;
   return { id, dismissed: !undo };
+}
+
+const Pick = z.object({ pick: z.enum(["pin", "drop"]).nullable() });
+
+/** The owner's word on 今天必看: always in (pin), never in (drop) or back to the rule (null), for the whole topic. */
+export async function setPick(id: number, body: unknown): Promise<{ id: number; pick: "pin" | "drop" | null }> {
+  const { pick } = Pick.parse(body);
+  const ids = await siblings(sql, id);
+  await sql`UPDATE desk_cards SET pick = ${pick}, updated_at = now() WHERE id = ANY(${ids}::bigint[])`;
+  return { id, pick };
 }

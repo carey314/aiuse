@@ -43,6 +43,8 @@ export interface IdeaSummary {
   nextOwner: { id: number; name: string } | null;
   nextDue: string | null;
   cardCount: number;
+  /** The authors of the posts it came from, as the Bot wrote them ("@handle Name"). */
+  sources: string[];
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -65,6 +67,7 @@ interface IdeaRow {
   next_owner_name: string | null;
   next_due: string | null;
   card_count: number;
+  sources: string[];
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -76,6 +79,8 @@ async function readIdeas(where: Fragment, db: Db = sql): Promise<IdeaSummary[]> 
            pr.name AS proposer_name, pr.active AS proposer_active, i.proposer_note, i.departments, i.next_step,
            i.next_owner_id::int AS next_owner_id, nx.name AS next_owner_name, to_char(i.next_due, 'YYYY-MM-DD') AS next_due,
            (SELECT count(*)::int FROM desk_idea_cards l WHERE l.idea_id = i.id AND l.relation <> 'related') AS card_count,
+           coalesce((SELECT array_agg(DISTINCT c.author ORDER BY c.author) FROM desk_idea_cards l JOIN desk_cards c ON c.id = l.card_id
+                     WHERE l.idea_id = i.id AND l.relation <> 'related' AND c.author IS NOT NULL), '{}') AS sources,
            i.version, i.created_at, i.updated_at
     FROM desk_ideas i
     LEFT JOIN desk_people pr ON pr.id = i.proposer_id
@@ -103,6 +108,7 @@ async function readIdeas(where: Fragment, db: Db = sql): Promise<IdeaSummary[]> 
     nextOwner: r.next_owner_id ? { id: r.next_owner_id, name: r.next_owner_name! } : null,
     nextDue: r.next_due,
     cardCount: r.card_count,
+    sources: r.sources,
     version: r.version,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
@@ -180,7 +186,7 @@ export async function ideaDetail(id: number, db: Db = sql): Promise<IdeaDetail> 
   };
 }
 
-async function record(db: Db, ideaId: number, kind: string, data: Record<string, unknown>, actor: string, personId: number | null) {
+export async function record(db: Db, ideaId: number, kind: string, data: Record<string, unknown>, actor: string, personId: number | null) {
   await db`INSERT INTO desk_idea_events (idea_id, kind, data, actor, person_id) VALUES (${ideaId}, ${kind}, ${db.json(data as never)}, ${actor}, ${personId})`;
 }
 

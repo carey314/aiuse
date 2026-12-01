@@ -9,7 +9,9 @@ import { clientIp, sendProblem } from "@aihot/api/http/respond";
 import { INTAKE_WINDOWS } from "@aihot/site";
 import { DeskError } from "../backend/common.ts";
 import { pushCards, recentUrls } from "../backend/intake.ts";
-import { cardsWhere, dismiss, today, type CardState } from "../backend/cards.ts";
+import { cardsWhere, dismiss, setPick, today, type CardState } from "../backend/cards.ts";
+import { claim, startWork, vote, withdrawClaim } from "../backend/claims.ts";
+import { addBlogger, listBloggers, readingList, updateBlogger } from "../backend/bloggers.ts";
 import { addNote, changeStatus, collectCard, createIdea, ideaDetail, listIdeas, nextStatuses, STATUS_LABELS, STATUSES, updateIdea } from "../backend/ideas.ts";
 import { regenerate, saveHumanDraft } from "../backend/drafts.ts";
 import { createDepartment, createPerson, listDepartments, listPeople, selfPerson, updateDepartment, updatePerson } from "../backend/directory.ts";
@@ -82,6 +84,7 @@ const CARD_STATES = new Set(["processing", "selected", "not_selected", "failed",
 export function registerDeskRoutes(app: FastifyInstance) {
   app.post("/api/intake/cards", { bodyLimit: 256 * 1024 }, (req, reply) => intake(req, reply, () => pushCards(req.body)));
   app.get("/api/intake/recent-urls", (req, reply) => intake(req, reply, () => recentUrls(Number(query(req).hours ?? 48))));
+  app.get("/api/intake/bloggers", (req, reply) => intake(req, reply, () => readingList()));
 
   app.get("/api/desk/meta", desk(async (_req, _reply, actor, admin) => ({
     me: { name: admin.name, person: await selfPerson(actor) },
@@ -99,6 +102,15 @@ export function registerDeskRoutes(app: FastifyInstance) {
   }));
   app.post("/api/desk/cards/:id/dismiss", desk(async (req, _reply, actor) => dismiss(idOf(req), actor, (req.body as { undo?: boolean } | null)?.undo === true)));
   app.post("/api/desk/cards/:id/collect", desk(async (req, _reply, actor) => collectCard(idOf(req), req.body, actor)));
+  app.post("/api/desk/cards/:id/vote", desk(async (req, _reply, actor) => vote(idOf(req), actor, (req.body as { undo?: boolean } | null)?.undo === true)));
+  app.post("/api/desk/cards/:id/claims", desk(async (req, _reply, actor, admin) => claim(idOf(req), req.body, actor, admin.name)));
+  app.post("/api/desk/cards/:id/claims/:claimId/withdraw", desk(async (req) => {
+    const claimId = Number(params(req).claimId);
+    if (!Number.isInteger(claimId) || claimId <= 0) throw new DeskError(400, "invalid_request", "认领 id 不对");
+    return withdrawClaim(idOf(req), claimId);
+  }));
+  app.post("/api/desk/cards/:id/start", desk(async (req, _reply, actor) => startWork(idOf(req), actor)));
+  app.post("/api/desk/cards/:id/pick", desk(async (req) => setPick(idOf(req), req.body)));
 
   app.get("/api/desk/ideas", desk(async (req) => {
     const q = query(req);
@@ -111,6 +123,10 @@ export function registerDeskRoutes(app: FastifyInstance) {
   app.post("/api/desk/ideas/:id/notes", desk(async (req, _reply, actor) => addNote(idOf(req), req.body, actor)));
   app.post("/api/desk/ideas/:id/drafts", desk(async (req, _reply, actor) => regenerate(idOf(req), actor)));
   app.put("/api/desk/ideas/:id/draft", desk(async (req, _reply, actor) => saveHumanDraft(idOf(req), req.body, actor)));
+
+  app.get("/api/desk/bloggers", desk(async () => ({ bloggers: await listBloggers() })));
+  app.post("/api/desk/bloggers", desk(async (req, _reply, actor) => addBlogger(req.body, actor)));
+  app.patch("/api/desk/bloggers/:handle", desk(async (req) => updateBlogger(params(req).handle!, req.body)));
 
   app.get("/api/desk/similar", desk(async (req) => similar(query(req).q ?? "")));
 

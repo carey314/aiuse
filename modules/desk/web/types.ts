@@ -41,6 +41,54 @@ export interface CardView {
   dismissed: boolean;
   collected: { ideaId: number; title: string; relation: "origin" | "source" } | null;
   related: Array<{ ideaId: number; title: string; status: Status; score: number; collaborators: Array<{ id: number; name: string }> }>;
+  postText: string | null;
+  votes: number;
+  voted: boolean;
+  claims: Claim[];
+  reached: boolean;
+  digest: { gist: string | null; facts: string[]; before: string | null; after: string | null; steps: string[]; caution: string | null } | null;
+  likes: number | null;
+  views: number | null;
+  also: Array<{ url: string; author: string | null; postText: string | null }>;
+  pick: "pin" | "drop" | null;
+}
+
+export interface TopicView {
+  key: string;
+  slot: Slot;
+  lead: CardView;
+  posts: CardView[];
+  today: number;
+  voices: number;
+  departments: CardView["departments"];
+  votes: number;
+  voted: boolean;
+  claims: Claim[];
+  reached: boolean;
+  collected: CardView["collected"];
+  pick: "pin" | "drop" | null;
+  must: { rank: number; reason: string } | null;
+}
+
+export interface Claim { id: number; personId: number | null; name: string; departmentId: string; step: string; line: string; at: string }
+
+export interface IdeaSummary {
+  id: number;
+  title: string;
+  summary: string;
+  status: Status;
+  proposer: { id: number; name: string } | null;
+  collaborators: Array<{ id: number; name: string }>;
+  departments: Array<{ id: string; name: string }>;
+  nextStep: string | null;
+  nextOwner: { id: number; name: string } | null;
+  nextDue: string | null;
+  version: number;
+  cardCount: number;
+  sources: string[];
+  shelvedFrom: Status | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface TodayView {
@@ -49,6 +97,7 @@ export interface TodayView {
     slot: Slot;
     run: { runId: string; firstAt: string; lastAt: string; received: number; created: number; duplicates: number; rejected: number } | null;
     cards: CardView[];
+    topics: TopicView[];
     counts: Record<CardState, number>;
   }>;
 }

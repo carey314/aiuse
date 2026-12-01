@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS desk_bloggers (handle text PRIMARY KEY, name text, note text, departments text[] NOT NULL DEFAULT '{}', status text NOT NULL DEFAULT 'reading', reason text, recommended_by text, trial_until date, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());

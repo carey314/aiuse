@@ -20,6 +20,8 @@ installModules([desk]);
 const actor = `dev:${process.env.DEV_AUTH_DISPLAY_NAME || "Dev Admin"}`;
 const day = beijingDate(new Date());
 const tag = day.replaceAll("-", "");
+// Post ids carry the day, so a demo seeded on another day brings new cards instead of repeats of old ones.
+const postId = (n: string) => `186${tag}${n}`;
 
 async function person(name: string, departmentId: string, contact: string, me = false) {
   const [found] = await sql<{ id: number }[]>`SELECT id::int AS id FROM desk_people WHERE name = ${name}`;
@@ -42,27 +44,27 @@ async function idea(title: string, summary: string, status: string, departments:
 
 const CARDS = {
   am: [
-    { id: "1863210000000000101", title: "答卷工坊：用帮助文档自动起草客服答复", author: "@note_lab", score: 92, category: "ai-products", departments: ["service", "presales"],
+    { id: "0101", title: "答卷工坊：用帮助文档自动起草客服答复", author: "@note_lab", score: 92, category: "ai-products", departments: ["service", "presales"],
       what: "从公开帮助文档生成客服答复草稿，每句都带出处", problem: "新人反复查手册，口径不一致", borrow: "先按意图分流，再给带出处的答复",
       reason: "客服部正在试「售后首问分流」，这个做法可以直接接上" },
-    { id: "1863210000000000102", title: "巡检笔记", author: "@field_notes", score: 81, category: "tip", departments: ["rnd", "ops"],
+    { id: "0102", title: "巡检笔记", author: "@field_notes", score: 81, category: "tip", departments: ["rnd", "ops"],
       what: "用 AI 整理巡检录音，自动提取问题与待办", problem: "巡检记录散在语音和照片里，复查找不到", borrow: "先拿一条线路的录音试，异常映射到工单字段",
       reason: "运维每天都有巡检记录，先拿一条线路试成本很低" },
-    { id: "1863210000000000103", title: "表核镜", author: "@table_mirror", score: 78, category: "ai-products", departments: ["finance"],
+    { id: "0103", title: "表核镜", author: "@table_mirror", score: 78, category: "ai-products", departments: ["finance"],
       what: "自动检查两张表的缺列、重复和口径不一致", problem: "月末人工逐行核对容易漏", borrow: "用一份脱敏的月末台账对照人工结果",
       reason: "和财务的「月末对账清单试点」是同一件事" },
-    { id: "1863210000000000104", title: "售前问答地图", author: "@work_map", score: 74, category: "tip", departments: ["presales"],
+    { id: "0104", title: "售前问答地图", author: "@work_map", score: 74, category: "tip", departments: ["presales"],
       what: "把常见售前问题整理成可检索的问答卡片", problem: "新人临场找资料，难判断哪个版本有效", borrow: "先整理十个最常问的问题，挂上对应材料",
       reason: "售前新人上手慢，先做十问成本低" },
   ],
   pm: [
-    { id: "1863210000000000201", title: "工单分级助手", author: "@ticket_prior", score: 76, category: "ai-products", departments: ["service"],
+    { id: "0201", title: "工单分级助手", author: "@ticket_prior", score: 76, category: "ai-products", departments: ["service"],
       what: "根据工单描述自动判断优先级和类别", problem: "人工分级耗时，高峰期容易分错", borrow: "拿最近一周工单做规则测试，先只给建议不自动派",
       reason: "可以和首问分流一起试" },
-    { id: "1863210000000000202", title: "会议纪要拆分", author: "@meeting_split", score: 63, category: "tip", departments: ["rnd", "service"],
+    { id: "0202", title: "会议纪要拆分", author: "@meeting_split", score: 63, category: "tip", departments: ["rnd", "service"],
       what: "把会议纪要自动拆成任务、负责人和截止时间", problem: "会后任务不清楚，容易遗漏", borrow: "先拿三次周会纪要试拆分格式",
       reason: null },
-    { id: "1863210000000000203", title: "合同条款比对", author: "@contract_diff", score: 58, category: "tip", departments: [],
+    { id: "0203", title: "合同条款比对", author: "@contract_diff", score: 58, category: "tip", departments: [],
       what: "对比两版合同的条款差异并标出风险点", problem: "人工逐条比对慢，改动容易漏看", borrow: "选两份已签合同试，结果给法务人工复核",
       reason: null },
   ],
@@ -81,15 +83,15 @@ async function main() {
     const cards = CARDS[slot];
     await pushCards({
       runId: `demo-${tag}-${slot}`, window: slot,
-      cards: cards.map((c) => ({ url: `https://x.com/${c.author.slice(1)}/status/${c.id}`, title: c.title, author: c.author, what: c.what, problem: c.problem, borrow: c.borrow, departments: c.departments })),
+      cards: cards.map((c) => ({ url: `https://x.com/${c.author.slice(1)}/status/${postId(c.id)}`, title: c.title, author: c.author, what: c.what, problem: c.problem, borrow: c.borrow, departments: c.departments })),
     });
     for (const c of cards) {
-      const [card] = await sql<{ article_id: string; received_at: Date }[]>`SELECT article_id, received_at FROM desk_cards WHERE post_key = ${`x:${c.id}`}`;
+      const [card] = await sql<{ article_id: string; received_at: Date }[]>`SELECT article_id, received_at FROM desk_cards WHERE post_key = ${`x:${postId(c.id)}`}`;
       if (!card) continue;
       await sql`UPDATE articles SET processing_state = 'analyzed' WHERE id = ${card.article_id}`;
       await sql`
         INSERT INTO publications (article_id, title, summary, reason, category, score, source_id, channel, url, discovered_at, timeline_at, sort_at, eligible, selected, visibility, visible_after, selected_ready_at)
-        VALUES (${card.article_id}, ${c.title}, ${c.what}, ${c.reason}, ${c.category}, ${c.score}, 'grok-bot', 'x', ${`https://x.com/${c.author.slice(1)}/status/${c.id}`},
+        VALUES (${card.article_id}, ${c.title}, ${c.what}, ${c.reason}, ${c.category}, ${c.score}, 'grok-bot', 'x', ${`https://x.com/${c.author.slice(1)}/status/${postId(c.id)}`},
           ${card.received_at}, ${card.received_at}, ${card.received_at}, true, true, 'public', now() - interval '1 minute', now() - interval '1 minute')
         ON CONFLICT (article_id) DO UPDATE SET selected = true, score = excluded.score, reason = excluded.reason, summary = excluded.summary, visible_after = excluded.visible_after`;
     }
@@ -100,7 +102,7 @@ async function main() {
   await sql`UPDATE desk_cards SET matched_at = NULL WHERE run_id LIKE ${`demo-${tag}-%`}`;
   const matched = await matchNewCards();
   // The finance card is already the source of the finished pilot.
-  const [fin] = await sql<{ id: number }[]>`SELECT id::int AS id FROM desk_cards WHERE post_key = 'x:1863210000000000103'`;
+  const [fin] = await sql<{ id: number }[]>`SELECT id::int AS id FROM desk_cards WHERE post_key = ${`x:${postId("0103")}`}`;
   const [pilot] = await sql<{ id: number }[]>`SELECT id::int AS id FROM desk_ideas WHERE title = '月末对账清单试点'`;
   if (fin && pilot) {
     await sql`DELETE FROM desk_idea_cards WHERE card_id = ${fin.id} AND relation = 'related'`;

@@ -10,6 +10,8 @@ export default defineModule({
       id: "desk-layout",
       pages: [
         { path: "desk", file: "web/today.tsx", id: "desk-today" },
+        { path: "desk/ideas", file: "web/ideas.tsx", id: "desk-ideas" },
+        { path: "desk/bloggers", file: "web/bloggers.tsx", id: "desk-bloggers" },
       ],
     },
   ],

@@ -22,6 +22,25 @@ const Body = z.object({
   cards: z.array(z.unknown()).max(MAX_CARDS, `一次最多 ${MAX_CARDS} 张`),
 });
 
+const short = (max: number) => z.string().nullish().catch(null).transform((v) => clip(v?.trim() || null, max));
+const shortList = (max: number, n: number) => z.array(z.unknown()).nullish().catch(null)
+  .transform((v) => (v ?? []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => clip(x.trim(), max)!).slice(0, n));
+const count = z.number().int().nonnegative().nullish().catch(null);
+const AlsoPost = z.object({ url: z.string().min(8).max(2000), author: z.string().max(200).nullish(), postText: z.string().nullish() });
+
+// The short take the desk shows first (PRD 8.2, picked 2026-12-01): one line, a few facts, before and after,
+// up to three steps to try, one caution. The long what/problem/borrow stay behind 看 Grok 原话.
+// These come with the card but never cost it: a wrong one is left out, a long one is cut short. A card that
+// comes without them gets them written by the site (digest.ts), read through the same fields.
+export const DigestFields = z.object({
+  gist: short(80),
+  facts: shortList(24, 5),
+  before: short(120),
+  after: short(120),
+  steps: shortList(80, 3),
+  caution: short(120),
+});
+
 const Card = z.object({
   url: z.string().min(8).max(2000),
   title: z.string().trim().min(1).max(300),
@@ -33,7 +52,21 @@ const Card = z.object({
   departments: z.array(z.string().max(40)).max(13).nullish(),
   quotedUrl: z.string().max(2000).nullish(),
   postText: z.string().max(8000).nullish(),
+  ...DigestFields.shape,
+  likes: count,
+  views: count,
+  // Other people's posts about the same thing, seen in the same run (PRD 6.4, topics since 2026-12-01).
+  alsoPosts: z.array(z.unknown()).nullish().catch(null).transform((list) => (list ?? []).flatMap((item) => {
+    const post = AlsoPost.safeParse(item);
+    return post.success ? [post.data] : [];
+  }).slice(0, 6)),
 });
+
+/** The short take as stored, or null when the Bot wrote none of it. */
+export function digestOf(c: z.infer<typeof DigestFields>) {
+  const digest = { gist: c.gist, facts: c.facts, before: c.before, after: c.after, steps: c.steps, caution: c.caution };
+  return digest.gist || digest.facts.length || digest.before || digest.after || digest.steps.length || digest.caution ? digest : null;
+}
 
 export interface PushResult {
   ok: true;
@@ -130,10 +163,11 @@ export async function pushCards(raw: unknown, now = new Date()): Promise<PushRes
       const departments = await keepActiveDepartments(c.departments ?? [], tx);
       await tx`
         INSERT INTO desk_cards (post_key, run_id, slot, run_date, article_id, url, title, author, published_at, what, problem, borrow,
-          post_text, quoted_url, claimed_departments, departments, received_at, updated_at)
+          post_text, quoted_url, claimed_departments, departments, digest, likes, views, also, received_at, updated_at)
         VALUES (${key}, ${runId}, ${window}, ${runDate}, ${material.articleId}, ${c.url.trim()}, ${c.title}, ${clip(c.author, 200)},
           ${publication.publishedAt}, ${clip(c.what, 1000)}, ${clip(c.problem, 1000)}, ${clip(c.borrow, 1000)}, ${c.postText?.trim() || null},
-          ${clip(c.quotedUrl, 2000)}, ${(c.departments ?? []).map((d) => d.slice(0, 40))}, ${departments}, ${now}, ${now})`;
+          ${clip(c.quotedUrl, 2000)}, ${(c.departments ?? []).map((d) => d.slice(0, 40))}, ${departments}, ${digestOf(c) ? tx.json(digestOf(c) as never) : null}, ${c.likes ?? null}, ${c.views ?? null},
+          ${tx.json(c.alsoPosts.filter((p) => postKey(p.url)).map((p) => ({ url: p.url.trim(), author: clip(p.author, 200), postText: p.postText?.trim().slice(0, 2000) || null })) as never)}, ${now}, ${now})`;
       if (material.processingNeeded) await queueProcessing(material.articleId, { db: tx });
       result.created++;
     }
