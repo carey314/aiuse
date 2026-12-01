@@ -44,7 +44,8 @@ export default function Today() {
   const unhide = (id: number) => setHidden((h) => { const n = new Set(h); n.delete(id); return n; });
 
   const all = useMemo(() => today.slots.flatMap((s) => s.cards), [today]);
-  const shown = all.filter((c) => c.state === "selected" && !c.dismissed && !hidden.has(c.id));
+  // Grok 已经筛过一遍，引擎的门槛是给公开资讯站定的；先把打完分的都摆出来按分数排，攒够 +1 和先不看再校准（用户 12-01 定）。
+  const shown = all.filter((c) => (c.state === "selected" || c.state === "not_selected") && !c.dismissed && !hidden.has(c.id));
   const inDept = department ? shown.filter((c) => c.departments.some((d) => d.id === department)) : shown;
   const ranked = [...inDept].sort(byScore);
   // 也值得看 swaps a card into the lead, where its actions are; the order of the rest stays.

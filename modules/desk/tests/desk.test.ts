@@ -163,8 +163,8 @@ test("a model draft that arrives after a person's edit stays a candidate", async
 
 test("a batch that never came is found after its due time and recorded once, without sending while the switch is off", async () => {
   const day = "2031-03-04";
-  assert.deepEqual((await findProblems(new Date(`${day}T09:00:00+08:00`))).filter((f) => f.key.includes(day)), []);
-  const late = new Date(`${day}T09:45:00+08:00`);
+  assert.deepEqual((await findProblems(new Date(`${day}T08:15:00+08:00`))).filter((f) => f.key.includes(day)), []);
+  const late = new Date(`${day}T08:45:00+08:00`);
   const found = (await findProblems(late)).map((f) => f.key);
   assert.deepEqual(found, [`missing:${day}:am`]);
   process.env.DESK_ALERT_ENABLED = "false";

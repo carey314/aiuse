@@ -26,8 +26,9 @@ export const EDITION_WHEN = {
  * 过了还没收到就提醒；hours 是这一批让 Bot 往回看多少小时。改时间只改这里，例程那边照着改。
  */
 export const INTAKE_WINDOWS = {
-  am: { label: "早批", at: "08:30", dueBy: "09:30", hours: 12 },
-  pm: { label: "晚批", at: "20:30", dueBy: "21:30", hours: 12 },
+  // 用户 12-01 定：早批看前一天 16:00 到当天 08:00，晚批看 08:00 到 16:00；例程提前 20 分钟开跑。
+  am: { label: "早批", at: "07:40", dueBy: "08:30", hours: 16 },
+  pm: { label: "晚批", at: "15:40", dueBy: "16:30", hours: 8 },
 } as const;
 
 export const SITE = {

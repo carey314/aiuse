@@ -172,9 +172,10 @@ export async function cardsWhere(opts: { state?: CardState | "unassigned"; depar
   const days = Math.min(90, Math.max(1, Math.floor(opts.days ?? 14)));
   const since = beijingDate(new Date(now.getTime() - (days - 1) * 86_400_000));
   const conditions: Fragment[] = [sql`c.run_date >= ${since}`];
-  if (opts.state === "unassigned") conditions.push(sql`cardinality(c.departments) = 0 AND ${stateSql(now)} = 'selected'`);
+  // 部门页、待归类和今日页一样，打完分的都算（用户 12-01 定，攒够样本再按门槛收）。
+  if (opts.state === "unassigned") conditions.push(sql`cardinality(c.departments) = 0 AND ${stateSql(now)} IN ('selected', 'not_selected')`);
   else if (opts.state) conditions.push(sql`${stateSql(now)} = ${opts.state}`);
-  if (opts.department) conditions.push(sql`${opts.department} = ANY(c.departments) AND ${stateSql(now)} = 'selected'`);
+  if (opts.department) conditions.push(sql`${opts.department} = ANY(c.departments) AND ${stateSql(now)} IN ('selected', 'not_selected')`);
   const where = conditions.reduce((a, b) => sql`${a} AND ${b}`);
   return readCards(where, actor, now);
 }
