@@ -1,0 +1,44 @@
+# 推到 main 就部署到 aiuse.qxju.shop：在 GitHub 的机器上装依赖、打包网页，整份同步到服务器，再在服务器上迁移并重启。
+# 服务器在大陆，装依赖放在这边做，服务器上不跑 npm。用的 SSH 钥匙只给服务器上的 aiuse 用户，动不了机器上别的服务。
+# 需要两个仓库 Secrets：DEPLOY_SSH_KEY（私钥）、DEPLOY_KNOWN_HOSTS（服务器的主机公钥那一行）。
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @aihot/web
+      - name: 准备 SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: 同步到服务器
+        run: >-
+          rsync -az --delete --exclude=.git --exclude=.env --exclude='.env.*' --exclude=.data
+          -e "ssh -i ~/.ssh/deploy -o BatchMode=yes"
+          ./ aiuse@122.51.1.28:/opt/aiuse/app/
+      - name: 迁移并重启
+        run: ssh -i ~/.ssh/deploy -o BatchMode=yes aiuse@122.51.1.28 'bash /opt/aiuse/app/deploy/aiuse/release.sh'
