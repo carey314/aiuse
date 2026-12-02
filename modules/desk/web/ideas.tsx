@@ -4,6 +4,7 @@
 import { useState, type DragEvent } from "react";
 import { useRouteLoaderData, type MetaArgs } from "react-router";
 import { localeOf, translator, useT } from "@aihot/web/lib/i18n";
+import { titled } from "@aihot/web/lib/seo";
 import { GRAY_HEADERS } from "@aihot/web/lib/admin.server";
 import { Avatar, useDeskCommand } from "./client.tsx";
 import { type DeskData } from "./layout.tsx";
@@ -13,7 +14,7 @@ import { STATUS_LABEL, type IdeaSummary, type Status } from "./types.ts";
 
 export function meta({ location }: MetaArgs) {
   const t = translator(localeOf(location.pathname));
-  return [{ title: t("想法库 · AIUSE", "Ideas · AIUSE") }, { name: "robots", content: "noindex, nofollow" }];
+  return [{ title: t(titled("想法库"), titled("Ideas")) }, { name: "robots", content: "noindex, nofollow" }];
 }
 
 export function headers() {

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { data, useLoaderData, useRouteLoaderData, type LoaderFunctionArgs, type MetaArgs } from "react-router";
 import { monthDay } from "@aihot/contracts/time";
 import { localeOf, translator, useT } from "@aihot/web/lib/i18n";
+import { titled } from "@aihot/web/lib/seo";
 import { adminGet, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
 import { useDeskCommand, useToast } from "./client.tsx";
 import type { DeskData } from "./layout.tsx";
@@ -13,7 +14,7 @@ import { IconOut, IconPlus, IconRss } from "./icons.tsx";
 
 export function meta({ location }: MetaArgs) {
   const t = translator(localeOf(location.pathname));
-  return [{ title: t("博主 · AIUSE", "Bloggers · AIUSE") }, { name: "robots", content: "noindex, nofollow" }];
+  return [{ title: t(titled("博主"), titled("Bloggers")) }, { name: "robots", content: "noindex, nofollow" }];
 }
 
 export function headers() {

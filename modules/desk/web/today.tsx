@@ -8,6 +8,7 @@ import { addDays, beijingDate, monthDay, monthDayEn, beijingWeekday, weekdayEn }
 import { readRaw, writeRaw } from "@aihot/web/lib/browser-storage";
 import { Link } from "@aihot/web/lib/link";
 import { localeOf, translator, useT } from "@aihot/web/lib/i18n";
+import { titled } from "@aihot/web/lib/seo";
 import { GRAY_HEADERS } from "@aihot/web/lib/admin.server";
 import { Avatar, clock, useDeskCommand, useToast } from "./client.tsx";
 import { useShell, visibleTopic, type DeskData } from "./layout.tsx";
@@ -19,7 +20,7 @@ import { STATUS_LABEL, type CardView, type Slot, type TopicView } from "./types.
 
 export function meta({ location }: MetaArgs) {
   const t = translator(localeOf(location.pathname));
-  return [{ title: t("今日 · AIUSE", "Today · AIUSE") }, { name: "robots", content: "noindex, nofollow" }];
+  return [{ title: t(titled("今日"), titled("Today")) }, { name: "robots", content: "noindex, nofollow" }];
 }
 
 export function headers() {
