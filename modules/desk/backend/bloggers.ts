@@ -22,7 +22,7 @@ const DEFAULT_BLOGGERS: ReadonlyArray<{ handle: string; name: string; note: stri
   { handle: "testingcatalog", name: "TestingCatalog", note: "盯各家 AI 产品的新功能和灰度测试，传闻多，要核对" },
   { handle: "petergyang", name: "Peter Yang", note: "实用 AI 教程，常访谈大公司团队怎么用 AI" },
   { handle: "alliekmiller", name: "Allie K. Miller", note: "讲企业怎么把 AI 用进业务，写给不懂技术的管理者" },
-  { handle: "khazix0918", name: "数字生命卡兹克", note: "发得少，长文质量高；用户 12-01 自己加的" },
+  { handle: "khazix0918", name: "数字生命卡兹克", note: "发得少，长文质量高" },
 ];
 
 export interface BloggerView {

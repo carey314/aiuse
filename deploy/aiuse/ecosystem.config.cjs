@@ -1,4 +1,4 @@
-// AIUSE 在 qxju.shop 那台服务器上的三个进程，由 aiuse 用户自己的 pm2 守护（不和机器上 root 的 pm2 混在一起）。
+// AIUSE 的三个进程，由独立的 aiuse 用户和它自己的 pm2 守护（不和机器上 root 的 pm2 混在一起）。
 // 系统自带的 Node 是 20，给别的服务用；AIUSE 用单独装在 /opt/node24 的 Node 24。密钥都在 /opt/aiuse/.env，不进仓库。
 const node = "/opt/node24/bin/node";
 const app = "/opt/aiuse/app";

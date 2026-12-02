@@ -7,7 +7,7 @@ import { useT } from "@aihot/web/lib/i18n";
 
 export const LAYOUT_ID = "desk-layout";
 
-interface LayoutData { csrf: string }
+interface LayoutData { csrf: string; signedIn?: boolean }
 
 type Toast = { text: string; undo?: () => void; error?: boolean } | null;
 const ToastContext = createContext<(t: Toast) => void>(() => {});

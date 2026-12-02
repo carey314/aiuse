@@ -10,6 +10,25 @@ export async function adminGet<T>(request: Request, path: string): Promise<T> {
   return get<T>(request, path, false);
 }
 
+/** The signed-in admin's data, or null when this request has no session; pages anyone may open use it. */
+export async function adminGetOrNull<T>(request: Request, path: string): Promise<T | null> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    headers: adminHeaders(request),
+    signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+  });
+  if (res.status === 401) return null;
+  if (!res.ok) {
+    let detail = `api ${res.status}`;
+    try {
+      detail = ((await res.json()) as { detail?: string }).detail ?? detail;
+    } catch {
+      // not JSON
+    }
+    throw data({ message: detail }, { status: res.status >= 500 ? 503 : res.status });
+  }
+  return (await res.json()) as T;
+}
+
 async function get<T>(request: Request, path: string, gray: boolean): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     headers: adminHeaders(request),

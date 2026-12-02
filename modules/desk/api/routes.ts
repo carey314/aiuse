@@ -3,7 +3,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { credential } from "@aihot/backend/config";
-import { actorOf, type AdminPrincipal } from "@aihot/backend/admin/auth";
+import { actorOf, sessionPrincipal, type AdminPrincipal } from "@aihot/backend/admin/auth";
 import { adminHandler } from "@aihot/api/routes/admin-auth";
 import { clientIp, sendProblem } from "@aihot/api/http/respond";
 import { INTAKE_WINDOWS } from "@aihot/site";
@@ -72,6 +72,30 @@ function desk(fn: Handler) {
   });
 }
 
+type ReadHandler = (req: FastifyRequest, reply: FastifyReply, actor: string, admin: AdminPrincipal | null) => Promise<unknown>;
+
+/**
+ * The desk is open for reading: anyone can look at today's cards, the idea library and the bloggers.
+ * Changing something still goes through `desk`: no session, no write. The anonymous viewer gets the
+ * actor name "visitor", which never owns a vote or a dismissal, so every visitor sees the plain view.
+ */
+function deskRead(fn: ReadHandler) {
+  return async (req: FastifyRequest, reply: FastifyReply) => {
+    reply.header("Cache-Control", "no-store");
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      reply.header("Allow", "GET, HEAD");
+      return sendProblem(req, reply, { status: 405, code: "method_not_allowed", detail: "The desk is read-only without signing in." });
+    }
+    const admin = await sessionPrincipal(req.headers.cookie);
+    try {
+      return await fn(req, reply, admin ? actorOf(admin) : "visitor", admin);
+    } catch (error) {
+      if (error instanceof DeskError) return sendProblem(req, reply, { status: error.status, code: error.code, detail: error.message });
+      throw error;
+    }
+  };
+}
+
 const params = (req: FastifyRequest) => req.params as Record<string, string>;
 const query = (req: FastifyRequest) => req.query as Record<string, string | undefined>;
 const idOf = (req: FastifyRequest) => {
@@ -86,16 +110,17 @@ export function registerDeskRoutes(app: FastifyInstance) {
   app.get("/api/intake/recent-urls", (req, reply) => intake(req, reply, () => recentUrls(Number(query(req).hours ?? 48))));
   app.get("/api/intake/bloggers", (req, reply) => intake(req, reply, () => readingList()));
 
-  app.get("/api/desk/meta", desk(async (_req, _reply, actor, admin) => ({
-    me: { name: admin.name, person: await selfPerson(actor) },
+  app.get("/api/desk/meta", deskRead(async (_req, _reply, actor, admin) => ({
+    me: { name: admin?.name ?? "访客", person: await selfPerson(actor) },
     departments: await listDepartments({ includeInactive: true }),
-    people: await listPeople({ includeInactive: true }),
+    // People carry contact details and accounts; only the signed-in admin sees them.
+    people: admin ? await listPeople({ includeInactive: true }) : [],
     statuses: STATUSES.map((key) => ({ key, label: STATUS_LABELS[key], next: nextStatuses(key, null) })),
     windows: INTAKE_WINDOWS,
   })));
 
-  app.get("/api/desk/today", desk(async (req, _reply, actor) => today(query(req).date, actor)));
-  app.get("/api/desk/cards", desk(async (req, _reply, actor) => {
+  app.get("/api/desk/today", deskRead(async (req, _reply, actor) => today(query(req).date, actor)));
+  app.get("/api/desk/cards", deskRead(async (req, _reply, actor) => {
     const q = query(req);
     const state = q.state && CARD_STATES.has(q.state) ? (q.state as CardState | "unassigned") : undefined;
     return { cards: await cardsWhere({ state, department: q.department || undefined, days: q.days ? Number(q.days) : undefined }, actor) };
@@ -112,30 +137,30 @@ export function registerDeskRoutes(app: FastifyInstance) {
   app.post("/api/desk/cards/:id/start", desk(async (req, _reply, actor) => startWork(idOf(req), actor)));
   app.post("/api/desk/cards/:id/pick", desk(async (req) => setPick(idOf(req), req.body)));
 
-  app.get("/api/desk/ideas", desk(async (req) => {
+  app.get("/api/desk/ideas", deskRead(async (req) => {
     const q = query(req);
     return { ideas: await listIdeas({ status: q.status, department: q.department, person: q.person ? Number(q.person) : undefined, q: q.q }) };
   }));
   app.post("/api/desk/ideas", desk(async (req, _reply, actor) => createIdea(req.body, actor)));
-  app.get("/api/desk/ideas/:id", desk(async (req) => ideaDetail(idOf(req))));
+  app.get("/api/desk/ideas/:id", deskRead(async (req) => ideaDetail(idOf(req))));
   app.patch("/api/desk/ideas/:id", desk(async (req, _reply, actor) => updateIdea(idOf(req), req.body, actor)));
   app.post("/api/desk/ideas/:id/status", desk(async (req, _reply, actor) => changeStatus(idOf(req), req.body, actor)));
   app.post("/api/desk/ideas/:id/notes", desk(async (req, _reply, actor) => addNote(idOf(req), req.body, actor)));
   app.post("/api/desk/ideas/:id/drafts", desk(async (req, _reply, actor) => regenerate(idOf(req), actor)));
   app.put("/api/desk/ideas/:id/draft", desk(async (req, _reply, actor) => saveHumanDraft(idOf(req), req.body, actor)));
 
-  app.get("/api/desk/bloggers", desk(async () => ({ bloggers: await listBloggers() })));
+  app.get("/api/desk/bloggers", deskRead(async () => ({ bloggers: await listBloggers() })));
   app.post("/api/desk/bloggers", desk(async (req, _reply, actor) => addBlogger(req.body, actor)));
   app.patch("/api/desk/bloggers/:handle", desk(async (req) => updateBlogger(params(req).handle!, req.body)));
 
-  app.get("/api/desk/similar", desk(async (req) => similar(query(req).q ?? "")));
+  app.get("/api/desk/similar", deskRead(async (req) => similar(query(req).q ?? "")));
 
   app.post("/api/desk/departments", desk(async (req) => createDepartment(req.body)));
   app.patch("/api/desk/departments/:id", desk(async (req) => updateDepartment(params(req).id!, req.body)));
   app.post("/api/desk/people", desk(async (req, _reply, actor) => createPerson(req.body, actor)));
   app.patch("/api/desk/people/:id", desk(async (req, _reply, actor) => updatePerson(idOf(req), req.body, actor)));
 
-  app.get("/api/desk/people/:id/avatar.svg", desk(async (req, reply) => {
+  app.get("/api/desk/people/:id/avatar.svg", deskRead(async (req, reply) => {
     const svg = await avatarSvg(idOf(req));
     return reply.header("Cache-Control", "private, max-age=86400").type("image/svg+xml; charset=utf-8").send(svg);
   }));

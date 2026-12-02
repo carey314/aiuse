@@ -87,6 +87,8 @@
 .dk-icon-btn { width: 32px; height: 32px; flex: none; display: inline-grid; place-items: center; border-radius: var(--radius-control); color: var(--ink2); }
 .dk-icon-btn:hover { background: var(--hover); color: var(--ink); }
 .dk-icon-btn.is-off { opacity: 0.3; }
+.dk-login { flex: none; height: 32px; padding: 0 12px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink2); font-size: var(--text-ui-label); }
+.dk-login:hover { background: var(--hover); color: var(--ink); }
 .dk-nav-item, .dk-group-head, .dk-dept, .dk-underway-head {
   position: relative; display: flex; align-items: center; gap: 11px; width: 100%; border-radius: var(--radius-tile); color: var(--ink);
 }

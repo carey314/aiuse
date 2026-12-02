@@ -8,7 +8,7 @@ import { Link, NavLink } from "@aihot/web/lib/link";
 import { readRaw, writeRaw } from "@aihot/web/lib/browser-storage";
 import { L, localeOf, translator, useT, type Phrase } from "@aihot/web/lib/i18n";
 import type { AdminMe } from "@aihot/contracts/admin";
-import { adminGet, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
+import { adminGet, adminGetOrNull, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
 import { Avatar, ToastHost } from "./client.tsx";
 import { BrandMark, IconBulb, IconChart, IconChevronDown, IconCode, IconFolder, IconHeadset, IconInbox, IconRss, IconSettings, IconSidebar, IconToday, IconUsers } from "./icons.tsx";
 import { STATUS_LABEL, type DeskMeta, type IdeaSummary, type TodayView, type TopicView } from "./types.ts";
@@ -32,12 +32,12 @@ export function headers() {
 export async function loader({ request }: LoaderFunctionArgs) {
   const date = new URL(request.url).searchParams.get("date");
   const [me, deskMeta, today, ideas] = await Promise.all([
-    adminGet<AdminMe>(request, "/api/admin/me"),
+    adminGetOrNull<AdminMe>(request, "/api/admin/me"),
     adminGet<DeskMeta>(request, "/api/desk/meta"),
     adminGet<TodayView>(request, `/api/desk/today${date ? `?date=${encodeURIComponent(date)}` : ""}`),
     adminGet<{ ideas: IdeaSummary[] }>(request, "/api/desk/ideas"),
   ]);
-  return data({ csrf: me.csrf, meta: deskMeta, today, ideas: ideas.ideas }, { headers: GRAY_HEADERS });
+  return data({ csrf: me?.csrf ?? "", signedIn: !!me, meta: deskMeta, today, ideas: ideas.ideas }, { headers: GRAY_HEADERS });
 }
 
 export type DeskData = Awaited<ReturnType<typeof loader>>["data"];
@@ -69,7 +69,7 @@ export const useShell = () => useContext(ShellContext);
 
 export default function DeskLayout() {
   const t = useT();
-  const { meta, today, ideas } = useLoaderData<typeof loader>();
+  const { meta, today, ideas, signedIn } = useLoaderData<typeof loader>();
   const location = useLocation();
   const [theme, setTheme] = useState<Theme>("color");
   const [left, setLeftState] = useState(true);
@@ -188,7 +188,9 @@ export default function DeskLayout() {
               ))}
             </div>
             <span className="dk-grow" />
-            <Link to="/admin" className="dk-icon-btn" aria-label={t("后台", "Back office")} title={t("后台", "Back office")}><IconSettings size={19} /></Link>
+            {signedIn
+              ? <Link to="/admin" className="dk-icon-btn" aria-label={t("后台", "Back office")} title={t("后台", "Back office")}><IconSettings size={19} /></Link>
+              : <Link to="/api/auth/login?return=%2Fdesk" className="dk-login">{t("登录后可操作", "Sign in to act")}</Link>}
             <Avatar person={self ? { id: self.id, name: self.name } : { name: meta.me.name }} size={34} />
           </header>
 
