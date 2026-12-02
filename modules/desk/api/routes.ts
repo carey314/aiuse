@@ -1,9 +1,9 @@
 // The desk's HTTP routes. Grok Bot pushes with its own token (never an admin session); everything else is
 // the signed-in admin's, through the engine's admin guard (session, CSRF on writes, no-store).
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { credential } from "@aihot/backend/config";
-import { actorOf, sessionPrincipal, type AdminPrincipal } from "@aihot/backend/admin/auth";
+import { actorOf, cookie, parseCookies, sessionPrincipal, type AdminPrincipal } from "@aihot/backend/admin/auth";
 import { adminHandler } from "@aihot/api/routes/admin-auth";
 import { clientIp, sendProblem } from "@aihot/api/http/respond";
 import { INTAKE_WINDOWS } from "@aihot/site";
@@ -35,11 +35,14 @@ function intakeAuthorized(req: FastifyRequest): boolean {
 const RATE_LIMIT = Math.max(0, Math.floor(Number(process.env.INTAKE_RATE_LIMIT ?? 10) || 0));
 const windows = new Map<string, number[]>();
 function limited(key: string): boolean {
-  if (!RATE_LIMIT) return false;
+  return limitedBy(key, RATE_LIMIT);
+}
+function limitedBy(key: string, max: number): boolean {
+  if (!max) return false;
   const now = Date.now();
   if (windows.size > 5000) windows.clear();
   const list = (windows.get(key) ?? []).filter((t) => now - t < 60_000);
-  const over = list.length >= RATE_LIMIT;
+  const over = list.length >= max;
   if (!over) list.push(now);
   windows.set(key, list);
   return over;
@@ -76,8 +79,8 @@ type ReadHandler = (req: FastifyRequest, reply: FastifyReply, actor: string, adm
 
 /**
  * The desk is open for reading: anyone can look at today's cards, the idea library and the bloggers.
- * Changing something still goes through `desk`: no session, no write. The anonymous viewer gets the
- * actor name "visitor", which never owns a vote or a dismissal, so every visitor sees the plain view.
+ * Changing something still goes through `desk`: no session, no write. A visitor reads as the actor in
+ * their 点赞 cookie (or "visitor" before they have one), so their own likes show as theirs.
  */
 function deskRead(fn: ReadHandler) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
@@ -88,7 +91,40 @@ function deskRead(fn: ReadHandler) {
     }
     const admin = await sessionPrincipal(req.headers.cookie);
     try {
-      return await fn(req, reply, admin ? actorOf(admin) : "visitor", admin);
+      return await fn(req, reply, admin ? actorOf(admin) : visitorOf(req) ?? "visitor", admin);
+    } catch (error) {
+      if (error instanceof DeskError) return sendProblem(req, reply, { status: error.status, code: error.code, detail: error.message });
+      throw error;
+    }
+  };
+}
+
+/**
+ * 点赞 needs no account (user, 2026-12-02: 点赞多的给大家参考). A visitor is a random id in a cookie, so one
+ * browser likes a topic once and can take it back; a signed-in admin likes as themselves. Likes from one
+ * address are capped, so a script cannot pile them up quickly.
+ */
+const VISITOR_COOKIE = "aiuse_visitor";
+const visitorOf = (req: FastifyRequest) => {
+  const id = parseCookies(req.headers.cookie)[VISITOR_COOKIE];
+  return id && /^[a-f0-9]{32}$/.test(id) ? `visitor:${id}` : null;
+};
+const LIKES_PER_MINUTE = 20;
+function like(fn: (req: FastifyRequest, actor: string) => Promise<unknown>) {
+  return async (req: FastifyRequest, reply: FastifyReply) => {
+    reply.header("Cache-Control", "no-store");
+    const admin = await sessionPrincipal(req.headers.cookie);
+    let actor = admin ? actorOf(admin) : visitorOf(req);
+    if (!admin) {
+      if (limitedBy(`like:${clientIp(req)}`, LIKES_PER_MINUTE)) return reply.code(429).header("Retry-After", "60").send({ ok: false, error: "点得太快了，稍后再试" });
+      if (!actor) {
+        const id = randomBytes(16).toString("hex");
+        reply.header("Set-Cookie", cookie(VISITOR_COOKIE, id, 365 * 86400, req.protocol === "https"));
+        actor = `visitor:${id}`;
+      }
+    }
+    try {
+      return await fn(req, actor!);
     } catch (error) {
       if (error instanceof DeskError) return sendProblem(req, reply, { status: error.status, code: error.code, detail: error.message });
       throw error;
@@ -127,7 +163,7 @@ export function registerDeskRoutes(app: FastifyInstance) {
   }));
   app.post("/api/desk/cards/:id/dismiss", desk(async (req, _reply, actor) => dismiss(idOf(req), actor, (req.body as { undo?: boolean } | null)?.undo === true)));
   app.post("/api/desk/cards/:id/collect", desk(async (req, _reply, actor) => collectCard(idOf(req), req.body, actor)));
-  app.post("/api/desk/cards/:id/vote", desk(async (req, _reply, actor) => vote(idOf(req), actor, (req.body as { undo?: boolean } | null)?.undo === true)));
+  app.post("/api/desk/cards/:id/vote", like(async (req, actor) => vote(idOf(req), actor, (req.body as { undo?: boolean } | null)?.undo === true)));
   app.post("/api/desk/cards/:id/claims", desk(async (req, _reply, actor, admin) => claim(idOf(req), req.body, actor, admin.name)));
   app.post("/api/desk/cards/:id/claims/:claimId/withdraw", desk(async (req) => {
     const claimId = Number(params(req).claimId);

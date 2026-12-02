@@ -2,7 +2,7 @@
 // first, then the rest by score, each with its title and one line of state. The right shows the picked card:
 // the post as written on the left, then what Grok made of it, where it could go, and who has claimed it. The
 // middle folds to a strip of initials, and 展开 folds both columns to read one card at full width.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useRouteLoaderData, type MetaArgs } from "react-router";
 import { addDays, beijingDate, monthDay, monthDayEn, beijingWeekday, weekdayEn } from "@aihot/contracts/time";
 import { readRaw, writeRaw } from "@aihot/web/lib/browser-storage";
@@ -10,11 +10,11 @@ import { Link } from "@aihot/web/lib/link";
 import { localeOf, translator, useT } from "@aihot/web/lib/i18n";
 import { titled } from "@aihot/web/lib/seo";
 import { GRAY_HEADERS } from "@aihot/web/lib/admin.server";
-import { Avatar, clock, useDeskCommand, useToast } from "./client.tsx";
+import { clock, useDeskCommand, useToast } from "./client.tsx";
 import { useShell, visibleTopic, type DeskData } from "./layout.tsx";
 import {
-  IconBranch, IconCheck, IconCheckCircle, IconChevronLeft, IconChevronRight, IconChevronDown, IconChevronUp, IconChevronsLeft, IconChevronsRight,
-  IconClock, IconExpand, IconEyeOff, IconFile, IconOut, IconPlus, IconQuote, IconShrink, IconThumb, IconUserPlus, IconX,
+  IconBranch, IconCheck, IconChevronLeft, IconChevronRight, IconChevronDown, IconChevronUp, IconChevronsLeft, IconChevronsRight,
+  IconClock, IconExpand, IconEyeOff, IconFile, IconOut, IconPlus, IconQuote, IconShrink, IconThumb, IconX,
 } from "./icons.tsx";
 import { STATUS_LABEL, type CardView, type Slot, type TopicView } from "./types.ts";
 
@@ -28,7 +28,6 @@ export function headers() {
 }
 
 const MID_KEY = "aiuse.desk.mid";
-const NEED = 3;
 /** One colour per department, the same everywhere on the desk. */
 const DEPT_COLOR: Record<string, string> = {
   service: "orange", ops: "teal", delivery: "sand", rnd: "green", product: "lime", sales: "rose", marketing: "pink", presales: "blue",
@@ -36,8 +35,6 @@ const DEPT_COLOR: Record<string, string> = {
 };
 export const deptColor = (id: string) => DEPT_COLOR[id] ?? "slate";
 const AVATAR_COLORS = ["orange", "teal", "green", "blue", "rose", "wheat", "slate", "coral"];
-
-const near = (tp: { reached: boolean; claims: unknown[] }) => !tp.reached && tp.claims.length === NEED - 1;
 
 /** "@build Grok Build" → handle and name. */
 function who(author: string | null): { handle: string | null; name: string } {
@@ -95,12 +92,12 @@ export default function Today() {
   const processing = slot?.counts.processing ?? 0;
   const title = (tp: TopicView) => tp.lead.title.split(/[：:]/)[0]!.slice(0, 22);
 
-  const lineOf = (tp: TopicView) => tp.reached ? <><IconCheckCircle size={14} />{t("已达开工标准", "Ready to start")}</>
-    : near(tp) ? t("差 1 人开工", "1 claim to go")
-    : tp.must ? t(tp.must.reason, tp.must.reason)
-    : t(`认领 ${tp.claims.length}/${NEED}`, `Claims ${tp.claims.length}/${NEED}`);
+  // 认领 is hidden for now (user, 2026-12-02); the line says why it is worth a look.
+  const lineOf = (tp: TopicView) => tp.must ? t(tp.must.reason, tp.must.reason)
+    : tp.departments.length ? t(`${tp.departments.slice(0, 3).map((d) => d.name).join("、")}用得上`, tp.departments.slice(0, 3).map((d) => d.name).join(", "))
+    : t("待归类", "Unassigned");
   const row = (tp: TopicView) => (
-    <button key={tp.key} type="button" className={`dk-li${tp.key === topic?.key ? " is-sel" : ""}${near(tp) ? " is-near" : ""}${tp.reached ? " is-reached" : ""}${tp.must ? " is-must" : ""}`} onClick={() => setPicked(tp.key)} aria-current={tp.key === topic?.key ? "true" : undefined}>
+    <button key={tp.key} type="button" className={`dk-li${tp.key === topic?.key ? " is-sel" : ""}${tp.must ? " is-must" : ""}`} onClick={() => setPicked(tp.key)} aria-current={tp.key === topic?.key ? "true" : undefined}>
       <span className="dk-li-t">{tp.lead.title}</span>
       <span className="dk-li-s">
         <span className="dk-li-state">{lineOf(tp)}</span>
@@ -166,7 +163,7 @@ export default function Today() {
           <button type="button" className="dk-icon-btn" onClick={() => { if (focus) toggleFocus(); if (!mid) toggleMid(); }} aria-label={t("展开中栏", "Open the list")}><IconChevronsRight size={16} /></button>
           <span className="dk-mini-title">{t("今日", "Today")}</span>
           {ordered.map((tp) => (
-            <button key={tp.key} type="button" className={`dk-mini-i${tp.key === topic?.key ? " is-sel" : ""}${near(tp) ? " is-near" : ""}${tp.reached ? " is-reached" : ""}`} onClick={() => setPicked(tp.key)} title={tp.lead.title}>{title(tp).slice(0, 1)}</button>
+            <button key={tp.key} type="button" className={`dk-mini-i${tp.key === topic?.key ? " is-sel" : ""}`} onClick={() => setPicked(tp.key)} title={tp.lead.title}>{title(tp).slice(0, 1)}</button>
           ))}
         </div>
       </section>
@@ -190,7 +187,6 @@ function Detail({ topic, focus, onFocus, position, onStep, onHide, onUnhide }: {
   const t = useT();
   const card = topic.lead;
   const [others, setOthers] = useState(false);
-  const { meta } = useRouteLoaderData("desk-layout") as DeskData;
   const { run, pending } = useDeskCommand();
   const toast = useToast();
   const busy = pending !== null;
@@ -218,14 +214,8 @@ function Detail({ topic, focus, onFocus, position, onStep, onHide, onUnhide }: {
     const res = await run<{ created: boolean }>("POST", `/api/desk/cards/${card.id}/collect`, ideaId ? { mode: "append", ideaId } : {}, { key: `collect-${card.id}` });
     if (res) toast({ text: ideaId ? t("已追加为这条想法的来源", "Added as a source of that idea") : res.created ? t("收进想法库了，落地草稿在写", "In the library; the draft is being written") : t("已经在想法库里了", "Already in the library") });
   };
-  const start = async () => {
-    const res = await run<{ ideaId: number }>("POST", `/api/desk/cards/${card.id}/start`, {}, { key: `start-${card.id}` });
-    if (res) toast({ text: t("开工了，在想法库「进行中」", "Started: it is in progress in the library") });
-  };
 
-  const status = topic.reached ? <span className="dk-tag is-ok"><IconCheckCircle size={14} />{t("已达开工标准", "Ready to start")}</span>
-    : near(topic) ? <span className="dk-tag is-near">{t(`快达标 · 认领 ${topic.claims.length}/${NEED} · 还差 1 人`, `Claims ${topic.claims.length}/${NEED} · one to go`)}</span>
-    : <span className="dk-tag">{t(`认领 ${topic.claims.length}/${NEED}`, `Claims ${topic.claims.length}/${NEED}`)}</span>;
+  const status = <span className="dk-tag"><IconThumb size={13} />{t(`${topic.votes} 人点赞`, `${topic.votes} likes`)}</span>;
 
   return (
     <div className="dk-detail">
@@ -241,7 +231,7 @@ function Detail({ topic, focus, onFocus, position, onStep, onHide, onUnhide }: {
           </div>
         </div>
         <div className="dk-acts">
-          <button type="button" className={`dk-btn${topic.voted ? " is-on" : ""}`} disabled={busy} onClick={vote} aria-pressed={topic.voted}><IconThumb size={16} />{t(`有用 +1 · ${topic.votes}`, `Useful · ${topic.votes}`)}</button>
+          <button type="button" className={`dk-btn${topic.voted ? " is-on" : ""}`} disabled={busy} onClick={vote} aria-pressed={topic.voted}><IconThumb size={16} />{t(`点赞 · ${topic.votes}`, `Like · ${topic.votes}`)}</button>
           <button type="button" className="dk-btn" disabled={busy} onClick={dismiss}><IconEyeOff size={16} />{t("先不看", "Not now")}</button>
           {topic.pick ? <button type="button" className="dk-btn" disabled={busy} onClick={() => pick(null)}>{topic.pick === "pin" ? t("取消置顶", "Unpin") : t("放回必看候选", "Back in the running")}</button>
             : topic.must ? <button type="button" className="dk-btn" disabled={busy} onClick={() => pick("drop")}>{t("移出必看", "Not a must-read")}</button>
@@ -325,7 +315,7 @@ function Detail({ topic, focus, onFocus, position, onStep, onHide, onUnhide }: {
             </div>
           </section>
 
-          <Claims topic={topic} people={meta.people.filter((p) => p.active)} departments={meta.departments.filter((d) => d.active)} me={meta.me} busy={busy} onStart={start} />
+          <Likes topic={topic} busy={busy} onLike={vote} />
         </div>
       </div>
     </div>
@@ -377,74 +367,20 @@ function GrokTake({ card }: { card: CardView }) {
   );
 }
 
-function Claims({ topic, people, departments, me, busy, onStart }: {
-  topic: TopicView; people: DeskData["meta"]["people"]; departments: DeskData["meta"]["departments"]; me: DeskData["meta"]["me"]; busy: boolean; onStart: () => void;
-}) {
+/** 点赞 (user, 2026-12-02): anyone may like a topic, no account needed; the most liked show the rest what is
+ *  drawing interest, worth thinking further on or building. 认领与试用 is hidden from the page for now. */
+function Likes({ topic, busy, onLike }: { topic: TopicView; busy: boolean; onLike: () => void }) {
   const t = useT();
-  const { run } = useDeskCommand();
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [bad, setBad] = useState(false);
-  const mine = topic.claims.some((c) => (me.person ? c.personId === me.person.id : c.personId === null && c.name === me.name));
-  const need = Math.max(0, NEED - topic.claims.length);
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const step = String(f.get("step") ?? "").trim();
-    const line = String(f.get("line") ?? "").trim();
-    if (!step || !line) { setBad(true); return; }
-    const person = Number(f.get("person") ?? 0);
-    const res = await run<{ reached: boolean }>("POST", `/api/desk/cards/${topic.lead.id}/claims`, { personId: person || undefined, department: f.get("department"), step, line }, { key: `claim-${topic.lead.id}` });
-    if (!res) return;
-    setOpen(false);
-    toast({ text: res.reached && !topic.reached ? t("达到开工标准了，已进想法库「评估中」", "Ready to start: it is now being weighed in the library") : t("认领好了", "Claimed") });
-  };
-  const withdraw = (id: number) => run("POST", `/api/desk/cards/${topic.lead.id}/claims/${id}/withdraw`, {}, { key: `withdraw-${id}` });
-
   return (
-    <section className={`dk-pn is-claim${topic.reached ? " is-reached" : ""}`}>
-      <div className="dk-pn-h"><IconUserPlus size={16} /><span>{t("认领与试用", "Claims")}</span>
-        {!open && <button type="button" className={`dk-btn is-sm dk-r${topic.reached ? "" : " is-primary"}`} onClick={() => setOpen(true)}>{mine ? t("再认领一位", "Claim for someone") : t("我来认领", "I'll try it")}</button>}
+    <section className="dk-pn is-claim is-like">
+      <div className="dk-pn-h"><IconThumb size={16} /><span>{t("点赞", "Likes")}</span>
+        <button type="button" className={`dk-btn is-sm dk-r${topic.voted ? "" : " is-primary"}`} disabled={busy} onClick={onLike} aria-pressed={topic.voted}>
+          {topic.voted ? t("已点赞 · 取消", "Liked · undo") : t("点个赞", "Like it")}
+        </button>
       </div>
       <div className="dk-pn-b">
-        <div className="dk-meter" aria-label={t(`认领 ${topic.claims.length}/${NEED}`, `${topic.claims.length} of ${NEED} claims`)}>
-          {Array.from({ length: NEED }, (_, i) => <i key={i} className={i < topic.claims.length ? "is-on" : ""} />)}
-        </div>
-        {topic.claims.length ? topic.claims.map((c) => (
-          <div key={c.id} className="dk-claim">
-            <Avatar person={c.personId ? { id: c.personId, name: c.name } : { name: c.name }} size={28} />
-            <div>
-              <div><b>{c.name}</b><span className="dk-muted">{departments.find((d) => d.id === c.departmentId)?.name ?? c.departmentId} · {c.step}</span></div>
-              <p>{c.line}</p>
-            </div>
-            <button type="button" className="dk-link dk-r" onClick={() => withdraw(c.id)}>{t("撤回", "Withdraw")}</button>
-          </div>
-        )) : <p className="dk-muted">{t(`还没人认领。${NEED} 人认领、其中 1 位来自对口部门，就开工。`, `No claims yet. ${NEED} claims, one from a matching department, and it starts.`)}</p>}
-
-        {open && (
-          <form className="dk-form" onSubmit={submit} onChange={() => setBad(false)}>
-            <div className="dk-form-row">
-              <select name="person" defaultValue={me.person?.id ?? 0} aria-label={t("谁来认领", "Who")}>
-                {!me.person && <option value={0}>{me.name}{t("（我）", " (me)")}</option>}
-                {people.map((p) => <option key={p.id} value={p.id}>{p.name}{me.person?.id === p.id ? t("（我）", " (me)") : ""}</option>)}
-              </select>
-              <select name="department" defaultValue={topic.departments[0]?.id ?? departments[0]?.id} aria-label={t("部门", "Department")}>
-                {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
-            </div>
-            <input name="step" className={bad ? "is-bad" : ""} placeholder={t("哪个环节，比如 售后首问", "Which step, e.g. first reply")} maxLength={60} />
-            <input name="line" className={bad ? "is-bad" : ""} placeholder={t("一句话：打算怎么用", "One line: how you'd use it")} maxLength={200} />
-            <div className="dk-form-btns">
-              <button type="button" className="dk-btn is-sm" onClick={() => setOpen(false)}>{t("取消", "Cancel")}</button>
-              <button type="submit" className="dk-btn is-sm is-primary" disabled={busy}>{t("认领", "Claim")}</button>
-            </div>
-          </form>
-        )}
-
-        <div className="dk-claim-foot">
-          <span>{topic.reached ? t("已达开工标准 · 等你确认开工", "Ready · waiting for you to start it") : t(`${topic.claims.length} 人已认领 · 还差 ${need || 1} 人${need ? "" : "（要有对口部门的人）"}`, `${topic.claims.length} claimed · ${need || 1} more${need ? "" : " from a matching department"}`)}</span>
-          {topic.reached && <button type="button" className="dk-btn is-sm is-primary" disabled={busy} onClick={onStart}>{t("确认开工", "Start it")}</button>}
-        </div>
+        <p className="dk-like-n"><b>{topic.votes}</b>{t(" 人点赞", topic.votes === 1 ? " like" : " likes")}</p>
+        <p className="dk-muted">{t("觉得值得看就点个赞，不用登录。点赞多的会排在前面，方便大家看哪些最受关注、值得接着想或动手做。", "Like it if it is worth a look; no account needed. The most liked rise to the top, so everyone can see what is drawing interest.")}</p>
       </div>
     </section>
   );

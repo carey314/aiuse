@@ -281,6 +281,8 @@
 .dk-form-btns { display: flex; justify-content: flex-end; gap: 8px; }
 .dk-claim-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--text-ui-label); color: var(--ink2); }
 .dk-pn.is-claim.is-reached .dk-claim-foot { color: var(--ok); font-weight: 600; }
+.dk-like-n { font-size: var(--text-ui-body-sm); color: var(--ink2); }
+.dk-like-n b { margin-right: 2px; font-family: var(--num); font-size: var(--text-ui-heading-sm); color: var(--ink); }
 .dk-today.is-focus .dk-en.is-clamped { -webkit-line-clamp: unset; display: block; }
 
 /* ---------- 想法库看板 ---------- */
