@@ -45,6 +45,15 @@ export const IconKanban = (p: P) => (<Svg {...p}><rect x="3" y="3.5" width="18" 
 export const IconX = (p: P) => (<Svg {...p} fill="currentColor" stroke="none"><path d="M4 4l7 9.3L4.4 20h1.5l5.8-5.7L16 20h4l-7.3-9.7L18.9 4h-1.5l-5.4 5.3L8 4z" /></Svg>);
 
 /** AIUSE's mark: a cube, drawn in line. */
+/**
+ * AIUSE's mark (user, 2026-12-02, option C): the U of USE catching a card, the day's uses landing in it.
+ * The same drawing as site/brand/logo.svg; the card takes --mark-card (yellow on the blue tiles), else the ink.
+ */
 export function BrandMark({ size = 20 }: { size?: number }) {
-  return <Svg size={size}><path d="M12 2.5L3.5 7v10l8.5 4.5 8.5-4.5V7z" /><path d="M3.5 7L12 11.5 20.5 7M12 11.5v10" /></Svg>;
+  return (
+    <svg width={size} height={size} viewBox="0 2 64 64" aria-hidden="true">
+      <path d="M14 24V35A18 18 0 0 0 50 35V24" fill="none" stroke="currentColor" strokeWidth={8} strokeLinecap="round" />
+      <rect x="24" y="13" width="16" height="19" rx="3" transform="rotate(-14 32 22.5)" style={{ fill: "var(--mark-card, currentColor)" }} />
+    </svg>
+  );
 }

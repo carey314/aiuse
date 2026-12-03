@@ -111,7 +111,7 @@ export default function DeskLayout() {
         <div className="dk" data-theme={theme} data-left={left ? "open" : "mini"}>
           <aside className="dk-nav" aria-label={t("工作台", "Desk")}>
             <div className="dk-brand">
-              <span className="dk-logo"><BrandMark size={18} /></span>
+              <span className="dk-logo"><BrandMark size={21} /></span>
               <b className="dk-only-open">AIUSE</b>
               <button type="button" className="dk-icon-btn" onClick={() => setLeft(!left)} aria-label={left ? t("收起左栏", "Fold the left column") : t("展开左栏", "Open the left column")} title={left ? t("收起左栏", "Fold") : t("展开左栏", "Open")}>
                 <IconSidebar size={18} />

@@ -84,6 +84,9 @@
 .dk-brand { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 2px 0 6px; margin-bottom: 8px; }
 .dk-brand b { flex: 1; font-size: var(--text-ui-heading-sm); font-weight: 800; letter-spacing: 0.04em; }
 .dk-logo { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--accent); color: var(--accent-ink); }
+/* The mark's card is yellow on the blue tiles; on 工业仪表's orange tile it stays in the ink. */
+.dk-logo { --mark-card: #ffd84d; }
+.dk[data-theme="gauge"] .dk-logo { --mark-card: currentColor; }
 .dk-icon-btn { width: 32px; height: 32px; flex: none; display: inline-grid; place-items: center; border-radius: var(--radius-control); color: var(--ink2); }
 .dk-icon-btn:hover { background: var(--hover); color: var(--ink); }
 .dk-icon-btn.is-off { opacity: 0.3; }

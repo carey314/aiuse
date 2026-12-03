@@ -25,9 +25,10 @@ import { Link } from "./lib/link";
 import { feedPath, localeOf, translator, useLocale, useT } from "./lib/i18n";
 
 export const links: Route.LinksFunction = () => [
-  { rel: "icon", href: "/favicon.ico", sizes: "any" },
-  { rel: "icon", type: "image/png", href: "/icon.png" },
-  { rel: "apple-touch-icon", href: "/apple-icon.png" },
+  // ?v= is the icons' version: the files are cached for a month, so a new logo bumps it (2: AIUSE's own, 2026-12-02).
+  { rel: "icon", href: "/favicon.ico?v=2", sizes: "any" },
+  { rel: "icon", type: "image/png", href: "/icon.png?v=2" },
+  { rel: "apple-touch-icon", href: "/apple-icon.png?v=2" },
   { rel: "manifest", href: "/manifest.webmanifest" },
 ];
 
